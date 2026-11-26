@@ -43,7 +43,8 @@ class DestinationControllerTest {
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", "/destinations/7"))
                 .andExpect(jsonPath("$.id").value(7))
-                .andExpect(jsonPath("$.name").value("orders"));
+                .andExpect(jsonPath("$.name").value("orders"))
+                .andExpect(jsonPath("$.url").value("https://example.com/***"));
     }
 
     @SuppressWarnings("null")
@@ -107,7 +108,8 @@ class DestinationControllerTest {
         mockMvc.perform(get("/destinations/7"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(7))
-                .andExpect(jsonPath("$.isActive").value(true));
+                .andExpect(jsonPath("$.isActive").value(true))
+                .andExpect(jsonPath("$.url").value("https://example.com/***"));
     }
 
     @Test

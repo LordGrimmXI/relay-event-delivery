@@ -24,16 +24,16 @@ public class DestinationController {
 
     @SuppressWarnings("null")
     @PostMapping
-    public ResponseEntity<Destination> create(@Valid @RequestBody CreateDestinationRequest request) {
+    public ResponseEntity<DestinationResponse> create(@Valid @RequestBody CreateDestinationRequest request) {
         Destination destination = destinationService.create(request.name(), request.url());
 
         return ResponseEntity.created(URI.create("/destinations/" + destination.id()))
-                .body(destination);
+                .body(DestinationResponse.from(destination));
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<Destination> get(@PathVariable long id) {
-        return ResponseEntity.ok(destinationService.get(id));
+    public ResponseEntity<DestinationResponse> get(@PathVariable long id) {
+        return ResponseEntity.ok(DestinationResponse.from(destinationService.get(id)));
     }
 
     @PostMapping("/{id}/deactivate")
