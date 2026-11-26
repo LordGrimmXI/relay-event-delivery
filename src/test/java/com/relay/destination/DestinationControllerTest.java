@@ -9,7 +9,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import org.springframework.context.annotation.Import;
 
+import com.relay.support.AdminKeyTestConfig;
 import java.time.Instant;
 
 import org.junit.jupiter.api.Test;
@@ -19,7 +21,8 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-@WebMvcTest(DestinationController.class)
+@WebMvcTest(value = DestinationController.class, properties = "relay.admin-key=" + AdminKeyTestConfig.TEST_KEY)
+@Import(AdminKeyTestConfig.class)
 class DestinationControllerTest {
 
     @Autowired

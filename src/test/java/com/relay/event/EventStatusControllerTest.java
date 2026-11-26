@@ -13,11 +13,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.context.annotation.Import;
 
+import com.relay.support.AdminKeyTestConfig;
 import com.relay.delivery.AttemptStatus;
 import com.relay.delivery.DeliveryStatus;
 
-@WebMvcTest(EventStatusController.class)
+@WebMvcTest(value = EventStatusController.class, properties = "relay.admin-key=" + AdminKeyTestConfig.TEST_KEY)
+@Import(AdminKeyTestConfig.class)
 class EventStatusControllerTest {
 
     @Autowired

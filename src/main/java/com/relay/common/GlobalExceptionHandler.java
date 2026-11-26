@@ -15,6 +15,7 @@ import com.relay.destination.DestinationNotFoundException;
 import com.relay.destination.DuplicateSubscriptionException;
 import com.relay.destination.InvalidDestinationUrlException;
 import com.relay.event.EventNotFoundException;
+import com.relay.security.UnauthorizedException;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -65,6 +66,12 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(EventNotFoundException.class)
     public ResponseEntity<ApiError> handleEventNotFound(EventNotFoundException ex) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(new ApiError(ex.getMessage(), List.of()));
+    }
+
+    @ExceptionHandler(UnauthorizedException.class)
+    public ResponseEntity<ApiError> handleUnauthorized(UnauthorizedException ex) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                 .body(new ApiError(ex.getMessage(), List.of()));
     }
 
