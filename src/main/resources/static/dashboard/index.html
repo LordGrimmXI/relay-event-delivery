@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relay dashboard</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --text: #1c2430; --muted: #6b7686;
+    --border: #dde1e7; --accent: #2f6fed;
+    --ok: #1a7f4b; --warn: #a96a00; --bad: #c0352b; --run: #2f6fed;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12161c; --card: #1b212a; --text: #e6e9ee; --muted: #93a0b2;
+      --border: #2c3542; --accent: #6b9bff;
+      --ok: #4cc38a; --warn: #e0a64a; --bad: #ef7b72; --run: #6b9bff;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, sans-serif; background: var(--bg); color: var(--text); }
+  header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
+           gap: 12px; padding: 16px 24px; border-bottom: 1px solid var(--border); background: var(--card); }
+  h1 { margin: 0; font-size: 20px; }
+  h2 { margin: 0 0 12px; font-size: 16px; }
+  main { max-width: 1000px; margin: 0 auto; padding: 24px; }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .panel { background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+           padding: 16px; margin-bottom: 20px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+  .card .num { font-size: 28px; font-weight: 600; }
+  .card .label { color: var(--muted); font-size: 13px; }
+  input, select, button { font: inherit; padding: 8px 10px; border-radius: 6px;
+                          border: 1px solid var(--border); background: var(--card); color: var(--text); }
+  button { cursor: pointer; background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.secondary { background: var(--card); color: var(--text); border-color: var(--border); }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th { color: var(--muted); font-weight: 500; }
+  tbody tr.event-row { cursor: pointer; }
+  tbody tr.event-row:hover { background: var(--bg); }
+  tbody tr.selected { background: var(--bg); }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: 600;
+           border: 1px solid currentColor; }
+  .PENDING { color: var(--warn); } .RUNNING { color: var(--run); }
+  .DELIVERED { color: var(--ok); } .PERMANENTLY_FAILED, .FAILURE { color: var(--bad); }
+  .SUCCESS { color: var(--ok); }
+  .muted { color: var(--muted); }
+  .error { color: var(--bad); margin: 8px 0 0; }
+  .attempts { margin: 6px 0 0 12px; padding: 0; list-style: none; font-size: 13px; }
+  .delivery { border-top: 1px solid var(--border); padding: 12px 0; }
+  .delivery:first-of-type { border-top: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Relay</h1>
+  <div class="row" id="controls" hidden>
+    <label class="muted">Show
+      <select id="limit">
+        <option value="10">10</option>
+        <option value="20" selected>20</option>
+        <option value="50">50</option>
+        <option value="100">100</option>
+      </select>
+    </label>
+    <label class="muted"><input type="checkbox" id="auto" checked> Auto-refresh (5 s)</label>
+    <button id="refresh" class="secondary">Refresh</button>
+    <button id="logout" class="secondary">Change key</button>
+  </div>
+</header>
+
+<main>
+  <section class="panel" id="login">
+    <h2>Admin key</h2>
+    <p class="muted">The key is kept in this browser tab only and is cleared when the tab closes.</p>
+    <div class="row">
+      <input type="password" id="keyInput" placeholder="X-Admin-Key" autocomplete="off">
+      <button id="keyButton">Connect</button>
+    </div>
+    <p class="error" id="loginError"></p>
+  </section>
+
+  <section id="dashboard" hidden>
+    <div class="cards">
+      <div class="card"><div class="num" id="sPending">-</div><div class="label">Pending</div></div>
+      <div class="card"><div class="num" id="sRunning">-</div><div class="label">Running</div></div>
+      <div class="card"><div class="num" id="sDelivered">-</div><div class="label">Delivered</div></div>
+      <div class="card"><div class="num" id="sFailed">-</div><div class="label">Permanently failed</div></div>
+    </div>
+
+    <div class="panel">
+      <h2>Recent events <span class="muted" id="updated"></span></h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>ID</th><th>Type</th><th>Created</th>
+                <th>Pending</th><th>Running</th><th>Delivered</th><th>Failed</th></tr>
+          </thead>
+          <tbody id="eventRows"></tbody>
+        </table>
+      </div>
+      <p class="error" id="dashError"></p>
+    </div>
+
+    <div class="panel" id="detailPanel" hidden>
+      <h2 id="detailTitle"></h2>
+      <div id="detailBody"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  var KEY_NAME = 'relayAdminKey';
+  var adminKey = readKey();
+  var timer = null;
+  var openEventId = null;
+
+  function readKey() {
+    try { return sessionStorage.getItem(KEY_NAME) || ''; } catch (e) { return ''; }
+  }
+  function saveKey(value) {
+    try { sessionStorage.setItem(KEY_NAME, value); } catch (e) { /* storage blocked: key lives in memory only */ }
+  }
+  function clearKey() {
+    try { sessionStorage.removeItem(KEY_NAME); } catch (e) { /* ignore */ }
+  }
+
+  function $(id) { return document.getElementById(id); }
+
+  // Everything from the API goes on screen through textContent, never as HTML.
+  function el(tag, text, cls) {
+    var node = document.createElement(tag);
+    if (text !== undefined && text !== null) { node.textContent = String(text); }
+    if (cls) { node.className = cls; }
+    return node;
+  }
+
+  function badge(status) { return el('span', status, 'badge ' + status); }
+
+  function fmt(iso) {
+    if (!iso) { return '-'; }
+    var d = new Date(iso);
+    return isNaN(d.getTime()) ? '-' : d.toLocaleString();
+  }
+
+  function AuthError() {}
+
+  function api(path) {
+    return fetch(path, { headers: { 'X-Admin-Key': adminKey } }).then(function (res) {
+      if (res.status === 401) { throw new AuthError(); }
+      if (!res.ok) { throw new Error('HTTP ' + res.status); }
+      return res.json();
+    });
+  }
+
+  function showLogin(message) {
+    stopTimer();
+    $('dashboard').hidden = true;
+    $('controls').hidden = true;
+    $('login').hidden = false;
+    $('loginError').textContent = message || '';
+    $('keyInput').value = '';
+    $('keyInput').focus();
+  }
+
+  function showDashboard() {
+    $('login').hidden = true;
+    $('dashboard').hidden = false;
+    $('controls').hidden = false;
+    refresh();
+    startTimer();
+  }
+
+  function startTimer() {
+    stopTimer();
+    if ($('auto').checked) { timer = setInterval(refresh, 5000); }
+  }
+  function stopTimer() {
+    if (timer !== null) { clearInterval(timer); timer = null; }
+  }
+
+  function handleError(err, target) {
+    if (err instanceof AuthError) {
+      clearKey();
+      adminKey = '';
+      showLogin('The key was rejected. Check it and try again.');
+      return;
+    }
+    $(target).textContent = 'Could not load data (' + err.message + '). Is the app running?';
+  }
+
+  function refresh() {
+    var limit = $('limit').value;
+    Promise.all([api('/stats'), api('/events?limit=' + encodeURIComponent(limit))])
+      .then(function (results) {
+        renderStats(results[0]);
+        renderEvents(results[1]);
+        $('dashError').textContent = '';
+        $('updated').textContent = '(updated ' + new Date().toLocaleTimeString() + ')';
+        if (openEventId !== null) { loadDetail(openEventId); }
+      })
+      .catch(function (err) { handleError(err, 'dashError'); });
+  }
+
+  function renderStats(s) {
+    $('sPending').textContent = s.pending;
+    $('sRunning').textContent = s.running;
+    $('sDelivered').textContent = s.delivered;
+    $('sFailed').textContent = s.permanentlyFailed;
+  }
+
+  function renderEvents(events) {
+    var body = $('eventRows');
+    body.replaceChildren();
+
+    if (events.length === 0) {
+      var empty = el('tr');
+      var cell = el('td', 'No events yet.', 'muted');
+      cell.colSpan = 7;
+      empty.appendChild(cell);
+      body.appendChild(empty);
+      return;
+    }
+
+    events.forEach(function (e) {
+      var tr = el('tr', null, 'event-row' + (e.eventId === openEventId ? ' selected' : ''));
+      tr.appendChild(el('td', e.eventId));
+      tr.appendChild(el('td', e.eventType));
+      tr.appendChild(el('td', fmt(e.createdAt)));
+      tr.appendChild(el('td', e.pending));
+      tr.appendChild(el('td', e.running));
+      tr.appendChild(el('td', e.delivered));
+      tr.appendChild(el('td', e.permanentlyFailed));
+      tr.addEventListener('click', function () {
+        openEventId = e.eventId;
+        loadDetail(e.eventId);
+        refresh();
+      });
+      body.appendChild(tr);
+    });
+  }
+
+  function loadDetail(eventId) {
+    api('/events/' + encodeURIComponent(eventId))
+      .then(renderDetail)
+      .catch(function (err) { handleError(err, 'dashError'); });
+  }
+
+  function renderDetail(d) {
+    $('detailPanel').hidden = false;
+    $('detailTitle').textContent = 'Event ' + d.eventId + ' (' + d.eventType + ') created ' + fmt(d.createdAt);
+
+    var body = $('detailBody');
+    body.replaceChildren();
+
+    if (d.deliveries.length === 0) {
+      body.appendChild(el('p', 'No subscribers: nothing was scheduled for delivery.', 'muted'));
+      return;
+    }
+
+    d.deliveries.forEach(function (del) {
+      var box = el('div', null, 'delivery');
+      var head = el('div', null, 'row');
+      head.appendChild(el('strong', del.destinationName));
+      head.appendChild(badge(del.status));
+      head.appendChild(el('span', 'attempts: ' + del.attemptCount, 'muted'));
+      if (del.status === 'PENDING') {
+        head.appendChild(el('span', 'next try: ' + fmt(del.nextAttemptAt), 'muted'));
+      }
+      box.appendChild(head);
+
+      if (del.lastError) { box.appendChild(el('div', 'last error: ' + del.lastError, 'muted')); }
+
+      var list = el('ul', null, 'attempts');
+      if (del.attempts.length === 0) {
+        list.appendChild(el('li', 'No attempts recorded yet.', 'muted'));
+      }
+      del.attempts.forEach(function (a) {
+        var li = el('li');
+        li.appendChild(badge(a.outcome));
+        var parts = ' #' + a.attemptNumber
+          + (a.httpStatus !== null ? '  HTTP ' + a.httpStatus : '')
+          + (a.errorMessage ? '  ' + a.errorMessage : '')
+          + '  ' + a.durationMs + ' ms  ' + fmt(a.startedAt);
+        li.appendChild(el('span', parts));
+        list.appendChild(li);
+      });
+      box.appendChild(list);
+      body.appendChild(box);
+    });
+  }
+
+  function connect() {
+    var value = $('keyInput').value.trim();
+    if (value === '') { $('loginError').textContent = 'Enter the key first.'; return; }
+    adminKey = value;
+    api('/stats')
+      .then(function () { saveKey(value); showDashboard(); })
+      .catch(function (err) {
+        adminKey = '';
+        if (err instanceof AuthError) {
+          $('loginError').textContent = 'The key was rejected.';
+        } else {
+          $('loginError').textContent = 'Could not reach the server (' + err.message + ').';
+        }
+      });
+  }
+
+  $('keyButton').addEventListener('click', connect);
+  $('keyInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') { connect(); } });
+  $('refresh').addEventListener('click', refresh);
+  $('limit').addEventListener('change', refresh);
+  $('auto').addEventListener('change', startTimer);
+  $('logout').addEventListener('click', function () { clearKey(); adminKey = ''; showLogin(''); });
+
+  if (adminKey !== '') { showDashboard(); } else { showLogin(''); }
+})();
+</script>
+</body>
+</html>

@@ -2,7 +2,6 @@ package com.relay.security;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.lang.NonNull;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
@@ -22,8 +21,11 @@ public class WebConfig implements WebMvcConfigurer {
         }
     }
 
+    @SuppressWarnings("null")
     @Override
-    public void addInterceptors(@NonNull InterceptorRegistry registry) {
-        registry.addInterceptor(new AdminKeyInterceptor(adminKey));
+    public void addInterceptors(InterceptorRegistry registry) {
+        // The dashboard page is static and holds no data; the API calls it makes are still guarded.
+        registry.addInterceptor(new AdminKeyInterceptor(adminKey))
+                .excludePathPatterns("/dashboard/**");
     }
 }
